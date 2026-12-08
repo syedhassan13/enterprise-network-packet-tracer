@@ -13,28 +13,29 @@ Built as the term project for the Computer Networks Lab (CL-3001) at FAST-NUCES 
 | Block | Routing protocol | Networks / servers |
 |---|---|---|
 | Row 1, Block 1 | **OSPF Area 1** | Networks A, B, C, D, E, Web Server |
-| Row 1, Block 2 | **EIGRP AS 11** | Networks F, G, H, I, **DHCP Server 2** |
+| Row 1, Block 2 | **EIGRP AS 10** | Networks F, G, H, I, **DHCP Server 2** |
 | Row 1, Block 3 | **RIP** | Network J, Data Server, Router 5 and Router 6 networks |
 | Row 2, Block 1 | **RIP** | Networks M, N, TFTP Server, Router 9 network |
 | Row 2, Block 3 | **OSPF Area 2** (via Area 0) | Network L, **DHCP Server 1**, Router 7 and Router 8 networks |
 
 ### Configured features
-- **Routing:** OSPF Area 1, OSPF Area 2 (connected through Area 0), EIGRP AS 11 and two separate RIP domains.
-- **Route redistribution** on four border routers:
-  - Router 1: EIGRP ↔ OSPF Area 1
-  - Router 2: EIGRP ↔ RIP
-  - Router 3: OSPF Area 1 ↔ RIP
-  - Router 4: OSPF Area 1 ↔ OSPF Area 2
+- **Routing:** OSPF process 10 (Area 1, backbone Area 0, Area 2), EIGRP AS 10 and two separate RIPv2 domains.
+- **Two-way route redistribution** on three border routers, each with a seed metric:
+  - Router 1: EIGRP ↔ OSPF Area 1 (`redistribute ospf 10 metric 10000 100 255 1 1500` and `redistribute eigrp 10 metric 100 metric-type 1 subnets`)
+  - Router 2: EIGRP ↔ RIP, first row (`redistribute rip metric 10000 0 255 1 1500` and `redistribute eigrp 10 metric 5`)
+  - Router 3: OSPF Area 1 ↔ RIP, second row (`redistribute rip metric 100 metric-type 1 subnets` and `redistribute ospf 10 metric 5`)
+- **OSPF Area 1 ↔ Area 2:** joined through backbone **Area 0** by two area border routers (Router 4 and the Area 0 router), so routes pass between the areas as inter-area routes with no redistribution.
+- **No loop paths:** the four routing domains (OSPF, EIGRP, RIP row 1, RIP row 2) connect in a tree. Each pair meets at only one router, so a redistributed route has no second way back into the domain it came from.
 - **DHCP:** two central servers.
   - DHCP 2 (EIGRP block) serves hosts in the EIGRP, OSPF Area 1 and first-row RIP blocks.
   - DHCP 1 (OSPF Area 2 block) serves hosts in OSPF Area 2 and the second-row RIP block.
   - Requests from other subnets reach the servers through DHCP relay (`ip helper-address`).
-- **NAT** on Router 10 for Network G (private ↔ public address translation).
-- **Access control lists:**
-  - One PC in Network L cannot reach the Web Server.
-  - One PC in Network E cannot reach the Data Server.
-  - All of Network A is blocked from the TFTP Server.
-  - All other traffic is permitted.
+- **NAT** on Router 10: static NAT maps a Network G host (199.216.4.19) to the public address 177.16.0.1. Fa0/1 (Network G) is `ip nat inside` and the other interfaces are `ip nat outside`.
+- **Access control lists** (standard ACLs, applied inbound on the server router's WAN links):
+  - One PC in Network L cannot reach the Web Server (`deny host 199.216.144.12`).
+  - One PC in Network E cannot reach the Data Server (`deny host 199.219.0.11`).
+  - All of Network A is blocked from the TFTP Server (`deny 199.218.0.0 0.0.255.255`).
+  - Each ACL ends with `permit any`, so all other traffic is allowed.
 
 ## VLSM addressing plan
 
@@ -55,6 +56,7 @@ The base block is **199.216.0.0/13**. Each subnet was sized for its required hos
 | J | 977 | 1,024 | /22 | 199.216.160.0/22 |
 | N | 686 | 1,024 | /22 | 199.216.164.0/22 |
 | H | 377 | 512 | /23 | 199.216.2.0/23 |
+| Web Server LAN | – | 131,072 | /15 | 199.222.0.0/15 |
 | Data Server | – | 256 | /24 | 199.216.1.0/24 |
 | TFTP Server | – | 128 | /25 | 199.216.0.128/25 |
 | Router–router links (30) | 2 each | 4 | /30 | 199.216.0.0 – 199.216.0.119 |
@@ -76,7 +78,7 @@ Free subnets in the tree were assigned to the unlabelled networks on Routers 5 t
 1. Open `enterprise-network.pkt` in **Cisco Packet Tracer 8.2.2 or later**.
 2. Useful commands on any router's CLI:
    ```
-   show ip route                 ! routes learned from every protocol (O, D, R, O E2, D EX)
+   show ip route                 ! routes from every protocol (O, O IA, O E1, D, D EX, R)
    show ip protocols             ! active protocols and redistribution settings
    show ip ospf neighbor         ! OSPF adjacencies
    show ip eigrp neighbors       ! EIGRP adjacencies
