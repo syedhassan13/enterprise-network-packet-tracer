@@ -1,0 +1,5 @@
+*.pkt binary
+*.jpg binary
+*.png binary
+*.drawio text eol=lf
+*.md text eol=lf
